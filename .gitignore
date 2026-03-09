@@ -1,0 +1,23 @@
+# .gitignore
+# Secrets — never commit these
+lambda/.env
+*.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Lambda build artifacts
+layer/
+function.zip
+lambda_layer.zip
+
+# IDE
+.vscode/
+.idea/
+*.swp
