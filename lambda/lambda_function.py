@@ -36,7 +36,8 @@ import os
 import traceback
 
 from sheet_db import SheetDB
-from router  import route_action
+from sheet_webapp_client import SheetWebAppClient
+from router import route_action
 
 log = logging.getLogger()
 log.setLevel(getattr(logging, os.environ.get("LOG_LEVEL", "INFO").upper(), logging.INFO))
@@ -72,17 +73,20 @@ def lambda_handler(event, context):
     if not action:
         return _resp(400, {"error": "Missing 'action' field in request body"})
 
-    # ── Connect to Google Sheet (our database) ──────────────────────
-    # Plan → Sheet 1: "Google Sheet (Masters tab) — data store"
+    # ── Connect to Sheet: GCP (SheetDB) or Apps Script Web App (no GCP) ────────
     try:
-        db = SheetDB(
-            sheet_id  = os.environ["GOOGLE_SHEET_ID"],
-            creds_json= os.environ["GOOGLE_CREDS_JSON"],
-        )
+        web_app_url = os.environ.get("SHEET_WEB_APP_URL", "").strip()
+        if web_app_url:
+            db = SheetWebAppClient(web_app_url)
+        else:
+            db = SheetDB(
+                sheet_id=os.environ["GOOGLE_SHEET_ID"],
+                creds_json=os.environ["GOOGLE_CREDS_JSON"],
+            )
     except KeyError as e:
-        return _resp(500, {"error": f"Missing env var: {e}. Set in Lambda Configuration."})
+        return _resp(500, {"error": f"Missing env var: {e}. Set SHEET_WEB_APP_URL or (GOOGLE_SHEET_ID + GOOGLE_CREDS_JSON)."})
     except Exception as e:
-        return _resp(500, {"error": f"Google Sheet connection failed: {e}"})
+        return _resp(500, {"error": f"Sheet connection failed: {e}"})
 
     # ── Route action ────────────────────────────────────────────────
     try:

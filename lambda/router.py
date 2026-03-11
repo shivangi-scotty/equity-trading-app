@@ -93,12 +93,13 @@ def _require_token(acc: dict) -> None:
 
 def _handle_auth_login(body: dict, db: SheetDB) -> dict:
     """
-    Plan Phase 2: "Lambda endpoint: GET /auth/login?account=GTJ171 → return login URL"
-    Returns the Zerodha OAuth URL for the user to open in a browser.
+    Returns the Zerodha OAuth URL. Stores account in sheet as "pending login" so
+    the callback (browser redirect) knows which account to show token for.
     """
     acc    = _account(body, db)
     broker = _broker(acc)
     url    = broker.get_login_url(acc["api_key"])
+    db.write_pending_login_account(acc["username"])
     return {"login_url": url, "account": acc["username"],
             "message": f"Open this URL in your browser to login for {acc['username']}"}
 
@@ -188,11 +189,12 @@ def _handle_holdings(body: dict, db: SheetDB) -> dict:
 
 
 def _handle_positions(body: dict, db: SheetDB) -> dict:
-    """Plan Phase 3: "Lambda: kite.positions() → write open positions to Sheet" """
+    """Plan Phase 3: kite.positions() → write open positions to Sheet."""
     acc    = _account(body, db)
     _require_token(acc)
     broker = _broker(acc)
     positions = broker.get_positions(acc["api_key"], acc["access_token"])
+    db.write_positions(acc["username"], positions)
     return {"positions": positions, "count": len(positions)}
 
 

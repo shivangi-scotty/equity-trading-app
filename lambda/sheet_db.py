@@ -47,8 +47,10 @@ TAB_TRIGGERS  = "Triggers"
 
 # Execution tab cell addresses (from Plan → Sheet 1: Execution tab layout)
 CELL_AUTH_STATUS  = "E1"       # ✅ ALL ACTIVE or ⚠️ NEED LOGIN
+CELL_PENDING_LOGIN = "C1"      # Which account is pending OAuth callback (for multi-account)
 CELL_HOLDINGS_START = "C4"     # Holdings table starts here (cols C–G, rows 4–16)
 CELL_FUNDS        = "F18"      # Available cash / ledger balance
+POSITIONS_START_ROW = 20       # Positions table: row 20 = header, 21+ = data (cols A–G: Account, Symbol, Qty, Product, Avg Price, LTP, P&L)
 CELL_ORDER_RESULT = "F40"      # Order ID written back after placing
 
 
@@ -87,6 +89,16 @@ class SheetDB:
     def get_all_accounts(self) -> list[dict]:
         """Return all rows from Masters tab."""
         return self._tab(TAB_MASTERS).get_all_records(head=1)
+
+    def get_pending_login_account(self) -> str:
+        """Which account is about to complete login (Execution C1)."""
+        val = self._tab(TAB_EXECUTION).acell(CELL_PENDING_LOGIN).value
+        return (val or "").strip()
+
+    def write_pending_login_account(self, account: str) -> None:
+        """Set pending login account in Execution C1."""
+        self._tab(TAB_EXECUTION).update(CELL_PENDING_LOGIN, [[(account or "").strip()]])
+        log.info("Pending login account set: %s", account)
 
     def save_access_token(self, username: str, access_token: str) -> None:
         """
@@ -164,6 +176,31 @@ class SheetDB:
         now = datetime.now().strftime("%H:%M:%S")
         ws.update("B2", [[f"Holdings: {len(rows)} symbols | Updated: {now}"]])
         log.info("Wrote %d holdings to Execution tab", len(rows))
+
+    def write_positions(self, username: str, positions: list) -> None:
+        """Write open positions to Execution tab starting at POSITIONS_START_ROW (Account, Symbol, Qty, Product, Avg Price, LTP, P&L)."""
+        ws = self._tab(TAB_EXECUTION)
+        start = POSITIONS_START_ROW
+        # Clear existing position rows (keep header row)
+        if ws.get_last_row() >= start + 1:
+            ws.batch_clear([f"A{start+1}:G{ws.get_last_row()}"])
+        header = [["Account", "Symbol", "Qty", "Product", "Avg Price", "LTP", "P&L"]]
+        ws.update(f"A{start}:G{start}", header)
+        if not positions:
+            log.info("Wrote 0 positions to Execution tab")
+            return
+        rows = []
+        for p in positions:
+            sym = p.get("tradingsymbol", p.get("symbol", ""))
+            qty = int(p.get("quantity", p.get("qty", 0)))
+            prod = p.get("product", "")
+            avg = round(float(p.get("average_price", p.get("avg_price", 0))), 2)
+            ltp = round(float(p.get("last_price", p.get("ltp", 0))), 2)
+            pnl = round(float(p.get("pnl", 0)), 2)
+            rows.append([username, sym, qty, prod, avg, ltp, pnl])
+        end = start + len(rows)
+        ws.update(f"A{start+1}:G{end}", rows)
+        log.info("Wrote %d positions to Execution tab", len(rows))
 
     def write_funds(self, username: str, funds: dict) -> None:
         """
